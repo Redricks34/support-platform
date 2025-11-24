@@ -1,0 +1,70 @@
+version: "3.9"
+
+services:
+
+  mongodb:
+    image: mongo:6
+    container_name: mongodb
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASS}
+      MONGO_INITDB_DATABASE: ${MONGO_DB}
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+      - ./mongodb-init.js:/docker-entrypoint-initdb.d/mongodb-init.js:ro
+    restart: always
+
+
+  broker:
+    image: redis:7
+    container_name: broker
+    ports:
+      - "${REDIS_PORT}:6379"
+    restart: always
+
+  backend:
+    build: ./backend
+    depends_on:
+      - mongodb
+      - broker
+    environment:
+      MONGO_URL: ${MONGO_URL}
+      BROKER_URL: ${REDIS_URL}
+    ports:
+      - "${BACKEND_PORT}:8000"
+    restart: always
+  
+  worker:
+    build: ./worker
+    depends_on:
+      - backend
+      - broker
+      - mongodb
+    environment:
+      MONGO_URL: ${MONGO_URL}
+      BROKER_URL: ${REDIS_URL}
+    restart: always
+
+
+  frontend:
+    build: ./frontend
+    container_name: frontend
+    ports:
+      - "${FRONTEND_PORT}:80"
+    restart: always
+
+  nginx:
+    image: nginx:latest
+    container_name: reverse_proxy
+    ports:
+      - "${NGINX_PORT}:80"
+    depends_on:
+      - frontend
+      - backend
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf
+
+volumes:
+  mongo_data:
